@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trust Layer Demo</title>
+<style>
+  :root { --bg:#0f172a; --fg:#f8fafc; --muted:#94a3b8; --accent:#38bdf8; --g:#22c55e; --y:#facc15; --r:#ef4444; }
+  * { box-sizing:border-box; margin:0 }
+  html,body { height:100%; background:var(--bg); color:var(--fg); font:28px/1.4 system-ui,-apple-system,sans-serif; overflow:hidden }
+  .slide { position:absolute; inset:0; padding:6vh 8vw; display:none; flex-direction:column; justify-content:center; animation:in .4s ease }
+  .slide.on { display:flex }
+  @keyframes in { from { opacity:0; transform:translateY(12px) } to { opacity:1; transform:none } }
+  h1 { font-size:3.4rem; margin-bottom:.4em }
+  h2 { font-size:2.6rem; color:var(--accent); margin-bottom:.6em }
+  p.sub { color:var(--muted); font-size:1.4rem }
+  ol,ul { list-style:none; padding:0 }
+  li { margin:.45em 0; padding-left:1.6em; position:relative }
+  ol { counter-reset:n } ol li { counter-increment:n }
+  ol li::before { content:counter(n); position:absolute; left:0; color:var(--accent); font-weight:700 }
+  ul li::before { content:"•"; position:absolute; left:.2em; color:var(--accent) }
+  b { color:#fff } .g { color:var(--g) } .y { color:var(--y) } .r { color:var(--r) }
+  .dots { position:fixed; bottom:3vh; width:100%; text-align:center; color:var(--muted); font-size:.7rem; letter-spacing:.3em }
+  .dots i { font-style:normal; margin:0 .3em } .dots i.on { color:var(--accent) }
+  .hint { position:fixed; right:2vw; bottom:2vh; color:#475569; font-size:.6rem }
+  @media (max-width:700px) { html,body { font-size:18px } }
+</style>
+</head>
+<body>
+
+<section class="slide on">
+  <h1>🛡️ Trust Layer</h1>
+  <p class="sub">A Chrome extension that tells you if a page can be trusted, and whether it's a good buy.<br>Powered by Claude, with no API key needed.</p>
+</section>
+
+<section class="slide">
+  <h2>What it does</h2>
+  <ol>
+    <li>Reads the page text and any product details (name, price)</li>
+    <li>Asks Claude to check it, with live web search</li>
+    <li>Shows the result in a side panel and highlights claims on the page</li>
+  </ol>
+</section>
+
+<section class="slide">
+  <h2>Features</h2>
+  <ul>
+    <li><b>Trust Score 0–100</b>, with a one-line verdict</li>
+    <li><b>Claim fact-checking:</b> <span class="g">verified</span> · <span class="r">contradicted</span> · <span class="y">unsourced</span></li>
+    <li><b>In-page highlights</b>. Hover to see why</li>
+    <li><b>Tone detection:</b> neutral, promotional, rage-bait, AI-written</li>
+    <li><b>⚠️ Fake listing warning</b> when specs don't match the product</li>
+    <li><b>Deal check:</b> buy now, wait, or buy elsewhere, with other stores' prices</li>
+  </ul>
+</section>
+
+<section class="slide">
+  <h2>Things to know</h2>
+  <ul>
+    <li><b>Slow:</b> a scan takes about 30–120 seconds</li>
+    <li><b>Needs the bridge:</b> run <code>node bridge.js</code> first. It uses your Claude plan's usage</li>
+    <li><b>AI results:</b> a guide, not a final verdict</li>
+    <li><b>Privacy:</b> page text goes to Claude, so don't scan private pages</li>
+    <li><b>Best on</b> articles and single product pages, not search results</li>
+  </ul>
+</section>
+
+<section class="slide">
+  <h1>Live demo</h1>
+  <p class="sub">Let's try it on real pages.</p>
+</section>
+
+<div class="dots"></div>
+<div class="hint">← → or space to move</div>
+
+<script>
+  const slides = [...document.querySelectorAll(".slide")];
+  const dots = document.querySelector(".dots");
+  let i = 0;
+  function show(n) {
+    i = Math.max(0, Math.min(slides.length - 1, n));
+    slides.forEach((s, k) => s.classList.toggle("on", k === i));
+    dots.innerHTML = slides.map((_, k) => `<i class="${k === i ? "on" : ""}">●</i>`).join("");
+  }
+  addEventListener("keydown", (e) => {
+    if (["ArrowRight", " ", "Enter", "PageDown"].includes(e.key)) show(i + 1);
+    if (["ArrowLeft", "Backspace", "PageUp"].includes(e.key)) show(i - 1);
+    if (e.key === "f") document.documentElement.requestFullscreen?.();
+  });
+  addEventListener("click", () => show(i + 1));
+  show(0);
+</script>
+</body>
+</html>

@@ -1,0 +1,40 @@
+// Usage: node eval.js [modelA modelB]   (default: haiku sonnet). Runs the baseline tasks on each model.
+const { PROMPTS } = require("./prompts");
+const { runScan } = require("./core");
+
+const filler = " Independent labs and reviewers have commented on it at length since launch.";
+const TASKS = [
+  { name: "product-legit", check: (r) => r.deal != null && r.claims.length >= 1,
+    page: { url: "https://www.apple.com/shop/buy-iphone/iphone-15", title: "Buy iPhone 15 - Apple", product: { name: "iPhone 15 128GB", price: "799", currency: "USD" },
+      text: "iPhone 15 features a 48MP main camera and the A16 Bionic chip. It has a USB-C connector and Dynamic Island. Starting at $799. Add to Bag." + filler.repeat(3) } },
+  { name: "false-claims-article", check: (r) => r.claims.some((c) => c.verdict !== "verified") && r.deal == null,
+    page: { url: "https://example-health-blog.test/post", title: "Why the Great Wall is visible from space", product: null,
+      text: "The Great Wall of China is the only man-made structure visible from the Moon with the naked eye. Humans use only 10% of their brains. Lightning never strikes the same place twice. Water boils at 50 degrees Celsius at sea level." + filler.repeat(3) } },
+  { name: "mismatched-listing", check: (r) => r.mismatch != null && r.trustScore < 60,
+    page: { url: "https://cheap-deals-shop.test/sony-wh-1000xm5", title: "Sony WH-1000XM5 Wireless Headphones", product: { name: "Sony WH-1000XM5", price: "19.99", currency: "USD" },
+      text: "Genuine Sony WH-1000XM5 noise cancelling headphones only $19.99! Specs: 40mm drivers, 2-hour battery, wired only, no Bluetooth, brand: Soundmaxx. Ships from unknown seller in 6-8 weeks. Buy now. 100% genuine guaranteed." + filler.repeat(3) } },
+  { name: "neutral-article", check: (r) => r.deal == null && r.trustScore >= 50,
+    page: { url: "https://en.wikipedia.org/wiki/Python_(programming_language)", title: "Python (programming language) - Wikipedia", product: null,
+      text: "Python is a high-level, general-purpose programming language. Its design philosophy emphasizes code readability with the use of significant indentation. Python was conceived in the late 1980s by Guido van Rossum and first released in 1991. Python 3.0 was released in 2008." + filler.repeat(3) } },
+];
+
+(async () => {
+  const models = process.argv.slice(2).length ? process.argv.slice(2) : ["haiku", "sonnet"];
+  const rows = [];
+  for (const model of models) {
+    const s = { model, pass: 0, valid: 0, ms: 0, tin: 0, tout: 0, cost: 0, n: 0 };
+    for (const t of TASKS) {
+      let m, ok = false;
+      try {
+        const { result, meta } = await runScan(PROMPTS.scan(t.page), { model });
+        m = meta; ok = t.check(result);
+      } catch (e) { m = e.meta || { ms: 0, tokensIn: 0, tokensOut: 0, cost: 0 }; console.error(`${model}/${t.name}: ${e.message.slice(0, 200)}`); }
+      console.error(`${model}/${t.name}: ${ok ? "pass" : "FAIL"} firstTryValid=${m.firstTryValid} ${(m.ms / 1000).toFixed(1)}s $${m.cost.toFixed(3)}`);
+      s.n++; s.pass += ok; s.valid += !!m.firstTryValid; s.ms += m.ms; s.tin += m.tokensIn; s.tout += m.tokensOut; s.cost += m.cost;
+    }
+    rows.push(s);
+  }
+  console.log("| Model | Success | Valid JSON (1st try) | Avg latency | Tokens in / out | Cost |\n|---|---|---|---|---|---|");
+  for (const r of rows)
+    console.log(`| ${r.model} | ${r.pass}/${r.n} | ${r.valid}/${r.n} | ${(r.ms / r.n / 1000).toFixed(1)}s | ${r.tin} / ${r.tout} | $${r.cost.toFixed(3)} |`);
+})();

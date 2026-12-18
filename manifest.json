@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "Trust Layer",
+  "version": "0.1.0",
+  "description": "One click to know if you can trust a page and whether it is a good buy: fact-checks claims, spots manipulation, and compares prices.",
+  "permissions": ["storage", "activeTab"],
+  "host_permissions": ["http://127.0.0.1:8787/*"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    { "matches": ["<all_urls>"], "js": ["content.js"], "css": ["content.css"] }
+  ],
+  "action": { "default_popup": "popup.html", "default_title": "Trust Layer" },
+  "options_page": "options.html"
+}
