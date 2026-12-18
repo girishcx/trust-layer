@@ -18,13 +18,16 @@ function ask(type, payload, onText) {
   return new Promise((resolve) => {
     const port = chrome.runtime.connect({ name: type });
     let text = "";
+    // MV3 stops an idle service worker after ~30s; web searches are silent for longer, so ping to keep it alive.
+    const keepAlive = setInterval(() => port.postMessage({ type: "ping" }), 20000);
+    const finish = (r) => { clearInterval(keepAlive); resolve(r); };
     port.onMessage.addListener((m) => {
       if (m.type === "delta") onText(text += m.text);
       else if (m.type === "retry") onText(text = "", "Reply failed validation, retrying…");
-      else if (m.type === "done") resolve({ ok: true, result: m.result });
-      else if (m.type === "error") resolve({ ok: false, error: m.error });
+      else if (m.type === "done") finish({ ok: true, result: m.result });
+      else if (m.type === "error") finish({ ok: false, error: m.error });
     });
-    port.onDisconnect.addListener(() => resolve({ ok: false, error: "Connection to extension lost" }));
+    port.onDisconnect.addListener(() => finish({ ok: false, error: "Connection to extension lost" }));
     port.postMessage({ type, payload });
   });
 }
