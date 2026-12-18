@@ -1,4 +1,6 @@
-// Usage: node eval.js [modelA modelB]   (default: haiku sonnet). Runs the baseline tasks on each model.
+// Usage: node eval.js [-v] [modelA modelB]   (default: haiku sonnet; "basic" = deliberately weak first attempt).
+// -v prints each prompt, reply and validation result. Raw replies are always saved to results/run-<time>.json.
+const fs = require("fs");
 const { PROMPTS } = require("./prompts");
 const { runScan } = require("./core");
 
@@ -19,21 +21,33 @@ const TASKS = [
 ];
 
 (async () => {
-  const models = process.argv.slice(2).length ? process.argv.slice(2) : ["haiku", "sonnet"];
-  const rows = [];
+  const args = process.argv.slice(2), verbose = args.includes("-v") || args.includes("--verbose");
+  const names = args.filter((a) => !a.startsWith("-"));
+  const models = names.length ? names : ["haiku", "sonnet"];
+  const rows = [], records = [];
+  const clip = (x, n) => { const t = typeof x === "string" ? x : JSON.stringify(x); return t.length > n ? t.slice(0, n) + `… (${t.length} chars)` : t; };
+  const mkLog = (tag) => (kind, d) => {
+    if (!verbose) return;
+    if (kind === "prompt") console.error(`[${tag}] -> attempt ${d.attempt} PROMPT (${d.mode}):\n${clip(d.text, 700).replace(/^/gm, "    ")}`);
+    else console.error(`[${tag}] <- attempt ${d.attempt} REPLY via ${d.source}: ${clip(d.value ?? "", 300)}\n[${tag}]    VALIDATION against SCAN_SCHEMA: ${d.errors.length ? "FAILED\n" + d.errors.map((x) => "      - " + x).join("\n") : "OK"}`);
+  };
   for (const model of models) {
     const s = { model, pass: 0, valid: 0, ms: 0, tin: 0, tout: 0, cost: 0, n: 0, retried: 0 };
     for (const t of TASKS) {
       let m, ok = false;
       try {
-        const { result, meta } = await runScan(PROMPTS.scan(t.page), model === "basic" ? { model: "haiku", basic: true } : { model });
-        m = meta; ok = t.check(result);
-      } catch (e) { m = e.meta || { ms: 0, tokensIn: 0, tokensOut: 0, cost: 0 }; console.error(`${model}/${t.name}: ${e.message.slice(0, 200)}`); }
+        const { result, meta } = await runScan(PROMPTS.scan(t.page), { ...(model === "basic" ? { model: "haiku", basic: true } : { model }), log: mkLog(`${model}/${t.name}`) });
+        m = meta; ok = t.check(result); records.push({ model, task: t.name, ok, meta, result });
+      } catch (e) { m = e.meta || { ms: 0, tokensIn: 0, tokensOut: 0, cost: 0 }; records.push({ model, task: t.name, ok: false, meta: m, error: e.message }); console.error(`${model}/${t.name}: ${e.message.slice(0, 200)}`); }
       console.error(`${model}/${t.name}: ${ok ? "pass" : "FAIL"} firstTryValid=${m.firstTryValid} ${(m.ms / 1000).toFixed(1)}s $${m.cost.toFixed(3)}`);
       s.n++; s.pass += ok; s.valid += !!m.firstTryValid; s.retried += !!m.retried; s.ms += m.ms; s.tin += m.tokensIn; s.tout += m.tokensOut; s.cost += m.cost;
     }
     rows.push(s);
   }
+  fs.mkdirSync("results", { recursive: true });
+  const file = `results/run-${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
+  fs.writeFileSync(file, JSON.stringify({ models, rows, records }, null, 2));
+  console.error(`saved raw replies and metrics to ${file}`);
   console.log("| Model | Success | Valid JSON (1st try) | Avg latency | Tokens in / out | Cost |\n|---|---|---|---|---|---|");
   for (const r of rows)
     console.log(`| ${r.model} | ${r.pass}/${r.n} | ${r.valid}/${r.n} (${r.retried} retried) | ${(r.ms / r.n / 1000).toFixed(1)}s | ${r.tin} / ${r.tout} | $${r.cost.toFixed(3)} |`);

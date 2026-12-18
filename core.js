@@ -43,7 +43,7 @@ function parse(final) {
 
 // Resolves { result, meta }. meta: firstTryValid, retried, ms, tokensIn, tokensOut, cost.
 // basic: first attempt is deliberately weak (no schema, no tools, vague prompt) so validation fails and the retry runs.
-async function runScan(prompt, { model, onDelta, onRetry, basic } = {}) {
+async function runScan(prompt, { model, onDelta, onRetry, basic, log = () => {} } = {}) {
   const t0 = Date.now();
   const meta = { firstTryValid: false, retried: false, tokensIn: 0, tokensOut: 0, cost: 0 };
   const tally = (f) => {
@@ -52,19 +52,22 @@ async function runScan(prompt, { model, onDelta, onRetry, basic } = {}) {
     meta.tokensOut += u.output_tokens || 0;
     meta.cost += f.total_cost_usd || 0;
   };
-  let final = basic
-    ? await runOnce("Reply with a short JSON object with a trustScore and a headline for this page:\n" + prompt.slice(-1500), model, onDelta, true)
-    : await runOnce(prompt, model, onDelta);
+  const first = basic ? "Reply with a short JSON object with a trustScore and a headline for this page:\n" + prompt.slice(-1500) : prompt;
+  log("prompt", { attempt: 1, mode: basic ? "loose (no schema, no tools)" : "schema-enforced", text: first });
+  let final = await runOnce(first, model, onDelta, basic);
   tally(final);
   let r = parse(final);
+  log("reply", { attempt: 1, source: final.structured_output != null ? "structured_output" : "text fallback", value: r.value ?? r.raw, errors: r.errors });
   if (r.errors.length === 0) meta.firstTryValid = true;
   else {
     meta.retried = true;
     onRetry?.(r.errors);
     const fix = `${prompt}\n\nYour previous reply failed validation:\n- ${r.errors.join("\n- ")}\nPrevious reply: ${JSON.stringify(r.value ?? r.raw ?? "").slice(0, 4000)}\nReturn a corrected reply that satisfies the schema.`;
+    log("prompt", { attempt: 2, mode: "schema-enforced, with validation errors", text: fix });
     final = await runOnce(fix, model, onDelta);
     tally(final);
     r = parse(final);
+    log("reply", { attempt: 2, source: final.structured_output != null ? "structured_output" : "text fallback", value: r.value ?? r.raw, errors: r.errors });
   }
   meta.ms = Date.now() - t0;
   if (r.errors.length) throw Object.assign(new Error("Invalid reply after retry: " + r.errors.join("; ")), { meta });
