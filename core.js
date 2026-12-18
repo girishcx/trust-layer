@@ -4,10 +4,10 @@ const { SCAN_SCHEMA, validate } = require("./schema");
 
 const TOOLS = ["WebSearch", "WebFetch", "mcp__web-mcp__web-perform_web_search", "mcp__web-mcp__web-fetch_url_content"];
 
-function runOnce(prompt, model, onDelta) {
+function runOnce(prompt, model, onDelta, loose) {
   return new Promise((resolve, reject) => {
-    const args = ["-p", "--output-format", "stream-json", "--include-partial-messages", "--verbose",
-      "--json-schema", JSON.stringify(SCAN_SCHEMA), "--allowedTools", ...TOOLS];
+    const args = ["-p", "--output-format", "stream-json", "--include-partial-messages", "--verbose"];
+    if (!loose) args.push("--json-schema", JSON.stringify(SCAN_SCHEMA), "--allowedTools", ...TOOLS);
     if (model) args.push("--model", model);
     const p = spawn("claude", args, { stdio: ["pipe", "pipe", "pipe"] });
     let buf = "", err = "", final = null;
@@ -42,7 +42,8 @@ function parse(final) {
 }
 
 // Resolves { result, meta }. meta: firstTryValid, retried, ms, tokensIn, tokensOut, cost.
-async function runScan(prompt, { model, onDelta, onRetry } = {}) {
+// basic: first attempt is deliberately weak (no schema, no tools, vague prompt) so validation fails and the retry runs.
+async function runScan(prompt, { model, onDelta, onRetry, basic } = {}) {
   const t0 = Date.now();
   const meta = { firstTryValid: false, retried: false, tokensIn: 0, tokensOut: 0, cost: 0 };
   const tally = (f) => {
@@ -51,7 +52,9 @@ async function runScan(prompt, { model, onDelta, onRetry } = {}) {
     meta.tokensOut += u.output_tokens || 0;
     meta.cost += f.total_cost_usd || 0;
   };
-  let final = await runOnce(prompt, model, onDelta);
+  let final = basic
+    ? await runOnce("Reply with a short JSON object with a trustScore and a headline for this page:\n" + prompt.slice(-1500), model, onDelta, true)
+    : await runOnce(prompt, model, onDelta);
   tally(final);
   let r = parse(final);
   if (r.errors.length === 0) meta.firstTryValid = true;

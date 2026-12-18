@@ -22,19 +22,19 @@ const TASKS = [
   const models = process.argv.slice(2).length ? process.argv.slice(2) : ["haiku", "sonnet"];
   const rows = [];
   for (const model of models) {
-    const s = { model, pass: 0, valid: 0, ms: 0, tin: 0, tout: 0, cost: 0, n: 0 };
+    const s = { model, pass: 0, valid: 0, ms: 0, tin: 0, tout: 0, cost: 0, n: 0, retried: 0 };
     for (const t of TASKS) {
       let m, ok = false;
       try {
-        const { result, meta } = await runScan(PROMPTS.scan(t.page), { model });
+        const { result, meta } = await runScan(PROMPTS.scan(t.page), model === "basic" ? { model: "haiku", basic: true } : { model });
         m = meta; ok = t.check(result);
       } catch (e) { m = e.meta || { ms: 0, tokensIn: 0, tokensOut: 0, cost: 0 }; console.error(`${model}/${t.name}: ${e.message.slice(0, 200)}`); }
       console.error(`${model}/${t.name}: ${ok ? "pass" : "FAIL"} firstTryValid=${m.firstTryValid} ${(m.ms / 1000).toFixed(1)}s $${m.cost.toFixed(3)}`);
-      s.n++; s.pass += ok; s.valid += !!m.firstTryValid; s.ms += m.ms; s.tin += m.tokensIn; s.tout += m.tokensOut; s.cost += m.cost;
+      s.n++; s.pass += ok; s.valid += !!m.firstTryValid; s.retried += !!m.retried; s.ms += m.ms; s.tin += m.tokensIn; s.tout += m.tokensOut; s.cost += m.cost;
     }
     rows.push(s);
   }
   console.log("| Model | Success | Valid JSON (1st try) | Avg latency | Tokens in / out | Cost |\n|---|---|---|---|---|---|");
   for (const r of rows)
-    console.log(`| ${r.model} | ${r.pass}/${r.n} | ${r.valid}/${r.n} | ${(r.ms / r.n / 1000).toFixed(1)}s | ${r.tin} / ${r.tout} | $${r.cost.toFixed(3)} |`);
+    console.log(`| ${r.model} | ${r.pass}/${r.n} | ${r.valid}/${r.n} (${r.retried} retried) | ${(r.ms / r.n / 1000).toFixed(1)}s | ${r.tin} / ${r.tout} | $${r.cost.toFixed(3)} |`);
 })();
