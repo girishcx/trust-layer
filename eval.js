@@ -1,5 +1,5 @@
 // Usage: node eval.js [-v] [modelA modelB]   (default: haiku sonnet; "basic" = deliberately weak first attempt).
-// -v prints each prompt, reply and validation result. Raw replies are always saved to results/run-<time>.json.
+// --write updates the table and date in RESULTS.md. -v prints each prompt, reply and validation result. Raw replies are always saved to results/run-<time>.json.
 const fs = require("fs");
 const { PROMPTS } = require("./prompts");
 const { runScan } = require("./core");
@@ -48,7 +48,16 @@ const TASKS = [
   const file = `results/run-${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
   fs.writeFileSync(file, JSON.stringify({ models, rows, records }, null, 2));
   console.error(`saved raw replies and metrics to ${file}`);
-  console.log("| Model | Success | Valid JSON (1st try) | Avg latency | Tokens in / out | Cost |\n|---|---|---|---|---|---|");
-  for (const r of rows)
-    console.log(`| ${r.model} | ${r.pass}/${r.n} | ${r.valid}/${r.n} (${r.retried} retried) | ${(r.ms / r.n / 1000).toFixed(1)}s | ${r.tin} / ${r.tout} | $${r.cost.toFixed(3)} |`);
+  const label = (m) => (m === "basic" ? "basic (haiku, deliberately weak 1st attempt)" : m);
+  const table = ["| Model | Success | Valid JSON (1st try) | Avg latency | Tokens in / out | Cost |", "|---|---|---|---|---|---|",
+    ...rows.map((r) => `| ${label(r.model)} | ${r.pass}/${r.n} | ${r.valid}/${r.n}${r.retried ? ` (${r.retried} retried)` : ""} | ${(r.ms / r.n / 1000).toFixed(1)}s | ${r.tin} / ${r.tout} | $${r.cost.toFixed(3)} |`)].join("\n");
+  console.log(table);
+  if (args.includes("--write")) {
+    // Replaces the run line and the first table in RESULTS.md; the notes around them are kept.
+    const md = fs.readFileSync("RESULTS.md", "utf8")
+      .replace(/^Run .*$/m, `Run ${new Date().toISOString().slice(0, 10)} with \`node eval.js ${models.join(" ")}\` (model aliases passed to \`claude -p --model\`).`)
+      .replace(/(^\|.*\n)+/m, table + "\n");
+    fs.writeFileSync("RESULTS.md", md);
+    console.error("updated RESULTS.md");
+  }
 })();
